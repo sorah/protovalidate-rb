@@ -123,13 +123,12 @@ jobs:
           toolchain: ${{ matrix.rust_toolchain }}
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - run: ruby -v && bundle install
-      - run: bundle exec rake compile
+      - run: bundle exec rake compile:shared
 
       - name: Check the extension stays loadable on glibc 2.34
         if: runner.os == 'Linux'
         run: |
-          so=lib/protovalidate/protovalidate_native.so
-          newest() { objdump -T "$so" | grep -oE "$1_[0-9.]+" | sed "s/$1_//" | sort -uV | tail -1; }
+          newest() { objdump -T lib/protovalidate/*.so | grep -oE "$1_[0-9.]+" | sed "s/$1_//" | sort -uV | tail -1; }
           check() { # name found ceiling
             echo "$1: $2 (ceiling $3)"
             [ -z "$2" ] || [ "$(printf '%s\n%s\n' "$2" "$3" | sort -V | tail -1)" = "$3" ] || { echo "$1 symbol newer than $3"; exit 1; }
@@ -145,7 +144,7 @@ jobs:
       - name: Check the extension imports no MinGW runtime DLLs
         if: runner.os == 'Windows'
         run: |
-          objdump -p lib/protovalidate/protovalidate_native.so | grep 'DLL Name' | tee /tmp/dlls
+          objdump -p lib/protovalidate/*.{so,dll} | grep 'DLL Name' | tee /tmp/dlls
           if grep -iE 'libstdc\+\+|libgcc|libwinpthread' /tmp/dlls; then
             echo "the MinGW runtime is not on the PATH Ruby loads extensions from"
             exit 1
@@ -155,7 +154,7 @@ jobs:
         run: |
           minor="${RUBY_VERSION%.*}"
           mkdir -p "tmp/native-stage/$minor"
-          cp lib/protovalidate/protovalidate_native.* "tmp/native-stage/$minor/"
+          cp lib/protovalidate/*protovalidate_* "tmp/native-stage/$minor/"
         env:
           RUBY_VERSION: ${{ matrix.ruby }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -250,12 +249,13 @@ jobs:
 
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - run: ruby -v && bundle install
-      - run: bundle exec rake cross compile
+      - run: bundle exec rake cross compile:shared
 
       - name: Check the extensions
         run: |
           set -o pipefail
-          for so in "$STAGE_DIR"/*/protovalidate_native.so; do
+          for dir in "$STAGE_DIR"/*/; do cp lib/protovalidate/libprotovalidate_cc.so "$dir"; done
+          for so in "$STAGE_DIR"/*/*.so; do
             echo "== $so"
             readelf -d "$so" | grep NEEDED
             case "$PLATFORM" in
