@@ -12,7 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#pragma GCC visibility push(default)
 #include "pv_shim.h"
+#pragma GCC visibility pop
 
 #include <cstdlib>
 #include <cstring>
